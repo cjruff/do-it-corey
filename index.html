@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Do It, Corey</title>
+<meta name="theme-color" content="#1F3B73">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Do It, Corey">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<script src="config.js"></script>
+<style>
+:root{
+  --navy:#1F3B73; --navy-2:#2C4F94; --red:#C8202F; --orange:#E9802A; --brown:#7A3B1E;
+  --cream:#FFF8EC; --card:#FFFFFF; --ink:#2A1E17; --muted:#7D6B5E; --line:#EADCC8;
+  --green:#2E7D4F; --shadow:0 1px 2px rgba(60,30,10,.08),0 4px 14px rgba(60,30,10,.06);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--cream);color:var(--ink);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+button{font:inherit;color:inherit;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:0 14px calc(150px + env(safe-area-inset-bottom))}
+
+/* header */
+header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+header .row{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:10px}
+header img{width:44px;height:44px;border-radius:12px;background:var(--cream);padding:2px}
+header h1{font-size:21px;margin:0;letter-spacing:.2px;flex:1;line-height:1.1}
+header h1 small{display:block;font-size:12px;font-weight:500;opacity:.8;letter-spacing:0}
+.stripe{height:5px;background:repeating-linear-gradient(90deg,var(--red) 0 22px,#fff 22px 44px)}
+.chip{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;
+  border-radius:999px;padding:5px 11px;font-size:13px;white-space:nowrap}
+.sync{width:10px;height:10px;border-radius:50%;background:#8fd19e;flex:none}
+.sync.busy{background:#ffd36b;animation:pulse 1s infinite}
+.sync.off{background:#ff8a80}
+.sync.demo{background:#c9b8ff}
+@keyframes pulse{50%{opacity:.35}}
+
+.banner{margin:12px 0 0;padding:9px 12px;border-radius:10px;font-size:14px;background:#EFE8FF;color:#3d2d7a}
+.banner.warn{background:#FFE9E6;color:#8a1f14}
+
+/* summary */
+.summary{display:flex;gap:8px;margin:14px 0 6px;align-items:center;flex-wrap:wrap}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13px;color:var(--muted)}
+.pill b{color:var(--ink)}
+.hint{font-size:13px;color:var(--muted);margin:4px 2px 10px}
+
+/* list */
+ol.list{list-style:none;margin:0;padding:0}
+li.task{display:flex;align-items:stretch;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;margin:0 0 8px;box-shadow:var(--shadow);min-height:58px;position:relative}
+li.task .grip{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:0;background:transparent;touch-action:none;color:#b9a48f;border-right:1px dashed var(--line);
+  border-radius:14px 0 0 14px;cursor:grab;padding:0}
+li.task .grip .rank{font-size:12px;font-weight:700;color:var(--navy);margin-bottom:1px}
+li.task .grip svg{width:20px;height:20px}
+li.task .grip:active{background:#FFF1DE}
+li.task .check{flex:none;width:48px;display:flex;align-items:center;justify-content:center;border:0;background:transparent}
+.box{width:26px;height:26px;border-radius:8px;border:2px solid #c9b29a;display:flex;align-items:center;justify-content:center;background:#fff}
+.box svg{width:16px;height:16px;opacity:0}
+li.done .box{background:var(--green);border-color:var(--green)}
+li.done .box svg{opacity:1}
+li.task .body{flex:1;min-width:0;border:0;background:transparent;text-align:left;padding:9px 12px 9px 0}
+li.task .title{font-weight:600;overflow-wrap:anywhere}
+li.done .title{text-decoration:line-through;color:var(--muted);font-weight:500}
+li.task .meta{font-size:12.5px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+li.task .notes{font-size:13px;color:#5d4c40;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.due{color:var(--navy-2);font-weight:600}
+.due.late{color:var(--red)}
+.tag-top{position:absolute;top:-7px;right:10px;background:var(--red);color:#fff;font-size:10.5px;font-weight:700;
+  padding:1px 7px;border-radius:999px;letter-spacing:.3px}
+li.placeholder{border:2px dashed var(--orange);background:#FFF1DE;box-shadow:none}
+li.lifted{position:fixed;z-index:50;margin:0;box-shadow:0 12px 30px rgba(60,30,10,.28);transform:scale(1.02);
+  pointer-events:none;opacity:.97}
+li.flash{animation:flash 1.2s}
+@keyframes flash{0%{background:#FFE2B8}100%{background:#fff}}
+
+.empty{text-align:center;color:var(--muted);padding:26px 10px}
+.empty img{width:96px;opacity:.9}
+
+/* done section */
+.doneHead{display:flex;align-items:center;gap:8px;margin:22px 0 8px}
+.doneHead button.toggle{border:0;background:none;font-weight:700;color:var(--brown);padding:4px 0;font-size:15px}
+.doneHead .sp{flex:1}
+.linkbtn{border:0;background:none;color:var(--navy-2);font-size:13.5px;padding:4px 2px}
+.list.doneList li.task .grip{display:none}
+.list.doneList li.task .check{width:52px}
+
+/* add bar */
+.addbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,248,236,.96);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line);
+  padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.addbar form{max-width:640px;margin:0 auto;display:flex;gap:8px;align-items:center}
+.addbar input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:12px 13px;background:#fff;font-size:16px}
+.addbar input:focus{outline:none;border-color:var(--navy-2)}
+.topToggle{flex:none;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:0 10px;height:48px;
+  font-size:12px;font-weight:700;color:var(--muted);line-height:1.05}
+.topToggle.on{background:var(--red);border-color:var(--red);color:#fff}
+.addBtn{flex:none;border:0;background:var(--navy);color:#fff;border-radius:12px;height:48px;padding:0 16px;font-weight:700}
+.footer{text-align:center;font-size:12px;color:var(--muted);margin:28px 0 0}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:rgba(20,10,5,.45);z-index:60;display:none;align-items:flex-end;justify-content:center}
+.scrim.show{display:flex}
+.sheet{background:var(--cream);width:100%;max-width:640px;border-radius:18px 18px 0 0;
+  padding:16px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.4}}
+@media(min-width:700px){.scrim{align-items:center}.sheet{border-radius:18px}}
+.sheet h2{margin:0 0 12px;font-size:19px;color:var(--navy)}
+.sheet label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 4px}
+.sheet input[type=text],.sheet input[type=date],.sheet input[type=password],.sheet textarea{
+  width:100%;border:1.5px solid var(--line);border-radius:11px;padding:11px 12px;background:#fff;font-size:16px}
+.sheet textarea{min-height:84px;resize:vertical}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.btn{border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:10px 14px;font-weight:600}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.danger{color:var(--red);border-color:#f0c4c0}
+.btn.grow{flex:1}
+.smallmeta{font-size:12.5px;color:var(--muted);margin-top:12px}
+.who{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.who .btn{min-width:90px}
+
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  background:var(--ink);color:#fff;border-radius:999px;padding:9px 16px;font-size:14px;z-index:80;
+  display:flex;gap:10px;align-items:center;opacity:0;pointer-events:none;transition:opacity .2s;max-width:92vw}
+.toast.show{opacity:1;pointer-events:auto}
+.toast button{border:0;background:none;color:#ffd36b;font-weight:700;padding:0}
+.toast img{width:26px;height:26px}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <img src="icons/turkey.png" alt="">
+    <h1>Do It, Corey<small id="sub">The Ruff family honey-do list</small></h1>
+    <button class="chip" id="whoChip" title="Who's using this phone">…</button>
+    <span class="sync" id="sync" title=""></span>
+  </div>
+</header>
+<div class="stripe"></div>
+
+<div class="wrap">
+  <div id="banner"></div>
+  <div class="summary" id="summary"></div>
+  <div class="hint" id="hint">Drag the <b>☰</b> handle to move a job up or down. Tap a job to edit it.</div>
+  <ol class="list" id="list"></ol>
+  <div id="emptyMsg"></div>
+
+  <div class="doneHead" id="doneHead">
+    <button class="toggle" id="doneToggle">▸ Done (0)</button>
+    <span class="sp"></span>
+    <button class="linkbtn" id="clearDone">Clear done</button>
+  </div>
+  <ol class="list doneList" id="doneList" hidden></ol>
+
+  <div class="footer">Code: © Corey J Ruff</div>
+</div>
+
+<div class="addbar">
+  <form id="addForm" autocomplete="off">
+    <input id="addInput" type="text" placeholder="Add a job for Corey…" enterkeyhint="done" maxlength="200">
+    <button type="button" class="topToggle" id="topToggle" aria-pressed="false" title="Add it at the top of the list">⬆<br>TOP</button>
+    <button class="addBtn" type="submit">Add</button>
+  </form>
+</div>
+
+<div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ======================================================================
+   Do It, Corey - shared honey-do list
+   Code: (c) Corey J Ruff
+   Front end for GitHub Pages. Talks to the Apps Script /exec link in config.js.
+   ====================================================================== */
+const API_URL = ((window.DOIT_CONFIG || {}).API_URL || '').trim();
+const DEMO = !API_URL || API_URL.indexOf('PASTE') >= 0;
+
+/* ---------- small helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const nowIso = () => new Date().toISOString();
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('doit.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('doit.' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('doit.' + k); } catch (e) {} }
+};
+function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function ago(iso) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime(); if (isNaN(t)) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + 'm ago';
+  const h = Math.round(m / 60); if (h < 24) return h + 'h ago';
+  const d = Math.round(h / 24); if (d < 30) return d + 'd ago';
+  return new Date(t).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+}
+function dueText(due) {
+  if (!due) return '';
+  const [y, m, d] = due.split('-').map(Number); if (!y) return '';
+  const dt = new Date(y, m - 1, d), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const diff = Math.round((dt - t0) / 86400000);
+  let label = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff === -1 ? 'yesterday' : dt.toLocaleDateString(undefined, {weekday: diff > 0 && diff < 7 ? 'short' : undefined, month: 'short', day: 'numeric'});
+  return {label: 'Due ' + label, late: diff < 0};
+}
+
+/* ---------- state ---------- */
+let tasks = store.get('tasks', []);      // [{id, order, task, notes, due, addedBy, added, done, doneBy, doneOn, updated}]
+let queue = store.get('queue', []);      // ops not yet saved to the Sheet
+let people = store.get('people', ['Lori', 'Corey']);
+let me = store.get('me', '');
+let pin = store.get('pin', '');
+let showDone = store.get('showDone', false);
+let addTop = false;
+let syncState = 'idle', lastError = '';
+let dragging = null;
+
+function save() { store.set('tasks', tasks); store.set('queue', queue); }
+function active() { return tasks.filter(t => !t.done).sort((a, b) => a.order - b.order); }
+function finished() { return tasks.filter(t => t.done).sort((a, b) => String(b.doneOn).localeCompare(String(a.doneOn))); }
+function byId(id) { return tasks.find(t => t.id === id); }
+
+/* ---------- operations (applied locally right away, then sent) ---------- */
+function applyOp(list, op) {
+  if (op.type === 'add') {
+    if (list.some(t => t.id === op.task.id)) return list;
+    const act = list.filter(t => !t.done);
+    const order = op.top ? Math.min(0, ...act.map(t => t.order)) - 1 : Math.max(0, ...act.map(t => t.order)) + 1;
+    return list.concat([Object.assign({}, op.task, {order})]);
+  }
+  if (op.type === 'update') return list.map(t => t.id === op.id ? Object.assign({}, t, op.fields) : t);
+  if (op.type === 'delete') return list.filter(t => !op.ids.includes(t.id));
+  if (op.type === 'reorder') {
+    const pos = {}; op.ids.forEach((id, i) => pos[id] = i + 1);
+    // anything not in the list (e.g. added on another phone meanwhile) goes after, keeping its relative order
+    const extra = list.filter(t => !t.done && !(t.id in pos)).sort((a, b) => a.order - b.order);
+    extra.forEach((t, i) => pos[t.id] = op.ids.length + 1 + i);
+    return list.map(t => (t.id in pos) ? Object.assign({}, t, {order: pos[t.id]}) : t);
+  }
+  return list;
+}
+function doOp(op) {
+  op.opId = uid(); op.by = me; op.at = nowIso();
+  tasks = applyOp(tasks, op); queue.push(op); save(); render();
+  if (DEMO) { queue = []; save(); return; }
+  scheduleFlush();
+}
+
+/* ---------- talking to the Sheet ---------- */
+let flushTimer = null, flushing = false;
+function scheduleFlush(ms) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms == null ? 400 : ms); }
+async function call(payload) {
+  const res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(payload), redirect: 'follow'});
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+function takeServer(data) {
+  // keep whatever hasn't been confirmed yet on top of the Sheet's copy
+  let list = (data.tasks || []).map(t => Object.assign({}, t, {done: !!t.done}));
+  queue.forEach(op => list = applyOp(list, op));
+  tasks = list;
+  if (Array.isArray(data.people) && data.people.length) { people = data.people; store.set('people', people); }
+  save();
+}
+async function flush() {
+  if (DEMO || flushing) return;
+  if (!navigator.onLine) { setSync('off', 'Offline - changes will save when you are back online'); return; }
+  flushing = true; setSync('busy');
+  const sending = queue.slice();
+  try {
+    const data = await call({action: 'sync', pin, ops: sending});
+    if (data.error === 'pin') { flushing = false; setSync('off', 'Family PIN needed'); askPin(true); return; }
+    if (data.error) throw new Error(data.error);
+    const sent = new Set(sending.map(o => o.opId));
+    queue = queue.filter(o => !sent.has(o.opId));
+    takeServer(data);
+    setSync('idle'); render();
+  } catch (err) {
+    setSync('off', 'Could not reach the Sheet (' + err.message + '). Will retry.');
+    scheduleFlush(15000);
+  }
+  flushing = false;
+  if (queue.length) scheduleFlush();
+}
+function refresh() { if (!DEMO && !dragging) flush(); }
+
+function setSync(s, msg) {
+  syncState = s; lastError = msg || '';
+  const el = $('#sync');
+  el.className = 'sync ' + (s === 'idle' ? '' : s);
+  el.title = DEMO ? 'Demo mode' : s === 'busy' ? 'Saving…' : s === 'off' ? lastError : 'Saved';
+  renderBanner();
+}
+function renderBanner() {
+  const b = $('#banner');
+  if (DEMO) b.innerHTML = '<div class="banner">Demo mode: this list lives only on this device until the Sheet link is added to <b>config.js</b>.</div>';
+  else if (syncState === 'off' && lastError) b.innerHTML = '<div class="banner warn">' + esc(lastError) + '</div>';
+  else b.innerHTML = '';
+}
+
+/* ---------- rendering ---------- */
+const GRIP = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+function taskHtml(t, i) {
+  const due = !t.done && dueText(t.due);
+  const meta = [];
+  if (t.done) meta.push('Done' + (t.doneBy ? ' by ' + esc(t.doneBy) : '') + ' ' + ago(t.doneOn));
+  else {
+    if (due) meta.push('<span class="due' + (due.late ? ' late' : '') + '">' + esc(due.label) + '</span>');
+    meta.push((t.addedBy ? esc(t.addedBy) + ' · ' : '') + ago(t.added));
+  }
+  return '<li class="task' + (t.done ? ' done' : '') + '" data-id="' + esc(t.id) + '">' +
+    (t.done ? '' : '<button class="grip" aria-label="Drag to reorder"><span class="rank">' + (i + 1) + '</span>' + GRIP + '</button>') +
+    '<button class="check" aria-label="' + (t.done ? 'Mark not done' : 'Mark done') + '"><span class="box">' + CHECK + '</span></button>' +
+    '<button class="body"><div class="title">' + esc(t.task) + '</div>' +
+    (t.notes ? '<div class="notes">' + esc(t.notes) + '</div>' : '') +
+    '<div class="meta">' + meta.map(m => '<span>' + m + '</span>').join('') + '</div></button>' +
+    (!t.done && i === 0 && active().length > 1 ? '<span class="tag-top">TOP</span>' : '') +
+    '</li>';
+}
+function render() {
+  if (dragging) return;
+  const act = active(), fin = finished();
+  $('#list').innerHTML = act.map(taskHtml).join('');
+  $('#emptyMsg').innerHTML = act.length ? '' :
+    '<div class="empty"><img src="icons/turkey.png" alt=""><div><b>Nothing on the list.</b><br>Corey is free… for now.</div></div>';
+  const lateN = act.filter(t => { const d = dueText(t.due); return d && d.late; }).length;
+  $('#summary').innerHTML = '<span class="pill"><b>' + act.length + '</b> to do</span>' +
+    (lateN ? '<span class="pill" style="color:var(--red)"><b style="color:var(--red)">' + lateN + '</b> overdue</span>' : '') +
+    '<span class="pill"><b>' + fin.length + '</b> done</span>';
+  $('#hint').style.display = act.length > 1 ? '' : 'none';
+  $('#doneHead').style.display = fin.length ? '' : 'none';
+  $('#doneToggle').textContent = (showDone ? '▾' : '▸') + ' Done (' + fin.length + ')';
+  const dl = $('#doneList'); dl.hidden = !showDone;
+  dl.innerHTML = showDone ? fin.map(taskHtml).join('') : '';
+  $('#whoChip').textContent = me ? '👤 ' + me : 'Who are you?';
+}
+
+/* ---------- list clicks ---------- */
+function onListClick(e) {
+  const li = e.target.closest('li.task'); if (!li) return;
+  const t = byId(li.dataset.id); if (!t) return;
+  if (e.target.closest('.check')) return toggleDone(t);
+  if (e.target.closest('.body')) return openEdit(t);
+}
+$('#list').addEventListener('click', onListClick);
+$('#doneList').addEventListener('click', onListClick);
+
+const CHEERS = ['Gobble gobble! Done.', 'Look at you go, Corey!', 'Another one bites the dust.', 'Honey, it is DONE.', 'The turkey approves.'];
+function toggleDone(t) {
+  if (!me) return askWho(() => toggleDone(t));
+  if (!t.done) {
+    doOp({type: 'update', id: t.id, fields: {done: true, doneBy: me, doneOn: nowIso(), updated: nowIso()}});
+    toast(CHEERS[Math.floor(Math.random() * CHEERS.length)], 'Undo', () =>
+      doOp({type: 'update', id: t.id, fields: {done: false, doneBy: '', doneOn: '', updated: nowIso()}}), true);
+  } else {
+    // back on the list, at the bottom
+    const order = Math.max(0, ...active().map(x => x.order)) + 1;
+    doOp({type: 'update', id: t.id, fields: {done: false, doneBy: '', doneOn: '', order, updated: nowIso()}});
+  }
+}
+
+/* ---------- adding ---------- */
+$('#topToggle').addEventListener('click', () => {
+  addTop = !addTop;
+  $('#topToggle').classList.toggle('on', addTop);
+  $('#topToggle').setAttribute('aria-pressed', addTop);
+});
+$('#addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('#addInput').value.trim(); if (!v) return;
+  if (!me) return askWho(() => $('#addForm').requestSubmit());
+  const id = uid();
+  doOp({type: 'add', top: addTop, task: {id, task: v, notes: '', due: '', addedBy: me, added: nowIso(), done: false, doneBy: '', doneOn: '', updated: nowIso()}});
+  $('#addInput').value = '';
+  if (addTop) $('#topToggle').click();
+  flashRow(id);
+});
+function flashRow(id) {
+  requestAnimationFrame(() => {
+    const li = document.querySelector('li[data-id="' + id + '"]'); if (!li) return;
+    li.classList.add('flash'); li.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  });
+}
+
+/* ---------- drag to reorder (works with finger or mouse) ---------- */
+$('#list').addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.grip'); if (!grip) return;
+  if (e.button != null && e.button !== 0) return;
+  e.preventDefault();
+  const li = grip.closest('li'); const r = li.getBoundingClientRect();
+  const ph = document.createElement('li'); ph.className = 'task placeholder'; ph.style.height = r.height + 'px';
+  li.parentNode.insertBefore(ph, li);
+  li.classList.add('lifted');
+  Object.assign(li.style, {top: r.top + 'px', left: r.left + 'px', width: r.width + 'px'});
+  document.body.classList.add('dragging');
+  dragging = {li, ph, grip, startY: e.clientY, top0: r.top, y: e.clientY, pid: e.pointerId, before: active().map(t => t.id)};
+  try { grip.setPointerCapture(e.pointerId); } catch (x) {}
+  if (navigator.vibrate) navigator.vibrate(8);
+  autoScroll();
+});
+document.addEventListener('pointermove', e => {
+  if (!dragging || e.pointerId !== dragging.pid) return;
+  e.preventDefault();
+  dragging.y = e.clientY; moveDrag();
+}, {passive: false});
+function moveDrag() {
+  const d = dragging; if (!d) return;
+  d.li.style.top = (d.top0 + d.y - d.startY) + 'px';
+  const items = [...$('#list').children].filter(x => x !== d.li && x !== d.ph);
+  let target = null;
+  for (const it of items) { const b = it.getBoundingClientRect(); if (d.y < b.top + b.height / 2) { target = it; break; } }
+  if (target) { if (d.ph.nextSibling !== target) $('#list').insertBefore(d.ph, target); }
+  else if ($('#list').lastElementChild !== d.ph) $('#list').appendChild(d.ph);
+  // live rank numbers
+  let n = 0; [...$('#list').children].forEach(x => { if (x === d.li) return; const el = (x === d.ph ? d.li : x).querySelector('.rank'); n++; if (el) el.textContent = n; });
+}
+function autoScroll() {
+  if (!dragging) return;
+  const y = dragging.y, h = window.innerHeight, edge = 90;
+  let dy = 0;
+  if (y < edge + 40) dy = -Math.ceil((edge + 40 - y) / 6);
+  else if (y > h - edge - 70) dy = Math.ceil((y - (h - edge - 70)) / 6);
+  if (dy) { window.scrollBy(0, dy); moveDrag(); }
+  requestAnimationFrame(autoScroll);
+}
+function endDrag(e) {
+  const d = dragging; if (!d || (e && e.pointerId !== d.pid)) return;
+  d.ph.parentNode.insertBefore(d.li, d.ph); d.ph.remove();
+  d.li.classList.remove('lifted'); d.li.style.top = d.li.style.left = d.li.style.width = '';
+  document.body.classList.remove('dragging');
+  dragging = null;
+  const ids = [...$('#list').children].map(x => x.dataset.id).filter(Boolean);
+  if (ids.join() !== d.before.join()) doOp({type: 'reorder', ids});
+  else render();
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
+function moveTo(t, where) {
+  const ids = active().map(x => x.id).filter(id => id !== t.id);
+  if (where === 'top') ids.unshift(t.id); else ids.push(t.id);
+  doOp({type: 'reorder', ids});
+}
+
+/* ---------- sheets (edit, who, pin) ---------- */
+function openSheet(html, onClose) {
+  $('#sheet').innerHTML = html; $('#scrim').classList.add('show');
+  $('#scrim').onclick = e => { if (e.target === $('#scrim')) closeSheet(); };
+  openSheet.onClose = onClose;
+}
+function closeSheet() { $('#scrim').classList.remove('show'); $('#sheet').innerHTML = ''; if (openSheet.onClose) openSheet.onClose(); openSheet.onClose = null; }
+
+function openEdit(t) {
+  const act = active(), rank = act.findIndex(x => x.id === t.id);
+  openSheet(
+    '<h2>' + (t.done ? 'Finished job' : 'Edit job') + '</h2>' +
+    '<label for="eTask">Job</label><input type="text" id="eTask" maxlength="200" value="' + esc(t.task) + '">' +
+    '<label for="eNotes">Notes (sizes, where the parts are, which room…)</label><textarea id="eNotes">' + esc(t.notes) + '</textarea>' +
+    '<label for="eDue">Due date (optional)</label><input type="date" id="eDue" value="' + esc(t.due || '') + '">' +
+    (!t.done && act.length > 1 ? '<div class="btnrow">' +
+      '<button class="btn grow" id="eTop"' + (rank === 0 ? ' disabled' : '') + '>⬆ Move to top</button>' +
+      '<button class="btn grow" id="eBot"' + (rank === act.length - 1 ? ' disabled' : '') + '>⬇ Move to bottom</button></div>' : '') +
+    '<div class="btnrow"><button class="btn danger" id="eDel">Delete</button><span style="flex:1"></span>' +
+    '<button class="btn" id="eCancel">Cancel</button><button class="btn primary" id="eSave">Save</button></div>' +
+    '<div class="smallmeta">Added' + (t.addedBy ? ' by ' + esc(t.addedBy) : '') + ' ' + ago(t.added) +
+    (t.done ? ' · Done' + (t.doneBy ? ' by ' + esc(t.doneBy) : '') + ' ' + ago(t.doneOn) : '') + '</div>');
+  $('#eCancel').onclick = closeSheet;
+  $('#eSave').onclick = () => {
+    const fields = {task: $('#eTask').value.trim() || t.task, notes: $('#eNotes').value.trim(), due: $('#eDue').value};
+    if (fields.task !== t.task || fields.notes !== (t.notes || '') || fields.due !== (t.due || '')) {
+      fields.updated = nowIso(); doOp({type: 'update', id: t.id, fields});
+    }
+    closeSheet();
+  };
+  $('#eDel').onclick = () => askYes('Delete "' + t.task + '"?', 'Delete', () => doOp({type: 'delete', ids: [t.id]}));
+  if ($('#eTop')) { $('#eTop').onclick = () => { closeSheet(); moveTo(t, 'top'); flashRow(t.id); }; $('#eBot').onclick = () => { closeSheet(); moveTo(t, 'bottom'); flashRow(t.id); }; }
+}
+
+function askYes(msg, yesLabel, onYes) {
+  openSheet('<h2>Are you sure?</h2><div class="hint">' + esc(msg) + '</div>' +
+    '<div class="btnrow"><button class="btn grow" id="yNo">Cancel</button><button class="btn primary grow" id="yYes" style="background:var(--red);border-color:var(--red)">' + esc(yesLabel) + '</button></div>');
+  $('#yNo').onclick = closeSheet;
+  $('#yYes').onclick = () => { closeSheet(); onYes(); };
+}
+
+function askWho(then) {
+  openSheet('<h2>Who\'s using this phone?</h2><div class="hint">So the list shows who added and who finished each job. You only pick once.</div>' +
+    '<div class="who">' + people.map(p => '<button class="btn" data-p="' + esc(p) + '">' + esc(p) + '</button>').join('') + '</div>' +
+    '<label for="wOther">Someone else</label><div style="display:flex;gap:8px"><input type="text" id="wOther" maxlength="30" placeholder="Name"><button class="btn primary" id="wGo">OK</button></div>');
+  const pick = name => { name = name.trim(); if (!name) return; me = name; store.set('me', me); closeSheet(); render(); if (then) then(); };
+  $('#sheet').querySelectorAll('[data-p]').forEach(b => b.onclick = () => pick(b.dataset.p));
+  $('#wGo').onclick = () => pick($('#wOther').value);
+}
+$('#whoChip').onclick = () => askWho();
+
+function askPin(wrong) {
+  if ($('#scrim').classList.contains('show') && $('#pIn')) return;
+  openSheet('<h2>Family PIN</h2><div class="hint">' + (wrong && pin ? 'That PIN didn\'t work. ' : '') + 'Enter the PIN once and this phone will remember it.</div>' +
+    '<input type="password" id="pIn" inputmode="numeric" autocomplete="off"><div class="btnrow"><button class="btn primary grow" id="pGo">Unlock</button></div>');
+  $('#pGo').onclick = () => { pin = $('#pIn').value.trim(); store.set('pin', pin); closeSheet(); flush(); };
+  setTimeout(() => $('#pIn') && $('#pIn').focus(), 50);
+}
+
+/* ---------- done section ---------- */
+$('#doneToggle').onclick = () => { showDone = !showDone; store.set('showDone', showDone); render(); };
+$('#clearDone').onclick = () => {
+  const fin = finished(); if (!fin.length) return;
+  askYes('Remove all ' + fin.length + ' finished jobs? This deletes them from the Sheet too.', 'Clear them', () => doOp({type: 'delete', ids: fin.map(t => t.id)}));
+};
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg, actionLabel, action, turkey) {
+  const el = $('#toast');
+  el.innerHTML = (turkey ? '<img src="icons/turkey.png" alt="">' : '') + '<span>' + esc(msg) + '</span>' + (actionLabel ? '<button>' + esc(actionLabel) + '</button>' : '');
+  if (actionLabel) el.querySelector('button').onclick = () => { el.classList.remove('show'); action(); };
+  el.classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), actionLabel ? 5000 : 2500);
+}
+
+/* ---------- demo data ---------- */
+function seedDemo() {
+  if (store.get('seeded', false)) return;
+  const base = Date.now();
+  const mk = (task, by, hrs, extra) => Object.assign({id: uid(), task, notes: '', due: '', addedBy: by, added: new Date(base - hrs * 3600000).toISOString(), done: false, doneBy: '', doneOn: '', updated: nowIso()}, extra || {});
+  tasks = [
+    mk('Fix the drip in the upstairs bathroom faucet', 'Lori', 120, {order: 1, notes: 'Cartridge is in the garage on the left shelf'}),
+    mk('Hang the outdoor Christmas lights', 'Lori', 72, {order: 2, due: todayStr()}),
+    mk('Change the furnace filter', 'Corey', 50, {order: 3, notes: '16x25x1'}),
+    mk('Patch the hole behind the bedroom door', 'Lori', 30, {order: 4}),
+    mk('Take the recycling to the drop-off', 'Lori', 4, {order: 5}),
+    mk('Replace the garage light bulb', 'Lori', 200, {done: true, doneBy: 'Corey', doneOn: new Date(base - 26 * 3600000).toISOString(), order: 0})
+  ];
+  store.set('seeded', true); save();
+}
+
+/* ---------- start ---------- */
+if (DEMO) seedDemo();
+setSync(DEMO ? 'demo' : 'idle');
+render();
+if (!me) setTimeout(() => askWho(), 300);
+if (!DEMO) {
+  flush();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  window.addEventListener('online', () => flush());
+  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+}
+</script>
+</body>
+</html>
