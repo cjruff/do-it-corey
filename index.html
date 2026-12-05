@@ -420,7 +420,7 @@ function renderFilterBar(total) {
   if (filt.by) chips.push('<button class="fChip" data-clear="by">Added by ' + esc(filt.by) + ' ✕</button>');
   if (filt.when) chips.push('<button class="fChip" data-clear="when">' + esc(WHEN.find(w => w[0] === filt.when)[1]) + ' ✕</button>');
   const n = chips.length;
-  $('#filterBar').innerHTML = (total || n ? '<button class="fBtn' + (n ? ' on' : '') + '" id="fOpen">⚲ Filter' + (n ? ' (' + n + ')' : '') + '</button>' : '') + chips.join('');
+  $('#filterBar').innerHTML = (total || n ? '<button class="fBtn' + (n ? ' on' : '') + '" id="fOpen"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>Filter' + (n ? ' (' + n + ')' : '') + '</button>' : '') + chips.join('');
 }
 $('#filterBar').addEventListener('click', e => {
   if (e.target.closest('#fOpen')) return openFilter();
