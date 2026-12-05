@@ -105,6 +105,25 @@ li.flash{animation:flash 1.2s}
   font-size:12px;font-weight:700;color:var(--muted);line-height:1.05}
 .topToggle.on{background:var(--red);border-color:var(--red);color:#fff}
 .addBtn{flex:none;border:0;background:var(--navy);color:#fff;border-radius:12px;height:48px;padding:0 16px;font-weight:700}
+.cat{flex:none;align-self:center;width:34px;height:34px;margin-right:10px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;color:var(--c);background:color-mix(in srgb,var(--c) 14%,#fff)}
+.cat svg{width:19px;height:19px}
+li.done .cat{opacity:.55}
+.catRow{max-width:640px;margin:8px auto 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.catBtn{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:5px 2px 4px;display:flex;flex-direction:column;
+  align-items:center;gap:2px;font-size:10.5px;font-weight:600;color:var(--muted);min-height:44px;line-height:1.1}
+.catBtn svg{width:18px;height:18px;color:var(--c)}
+.catBtn.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--ink)}
+.filterBar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:2px 0 8px}
+.fBtn{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:600;color:var(--navy)}
+.fBtn.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.fChip{border:0;background:#E7EDF8;color:var(--navy);border-radius:999px;padding:6px 10px;font-size:13px}
+.optGrid{display:flex;flex-wrap:wrap;gap:6px}
+.opt{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font-size:14px;display:flex;gap:6px;align-items:center}
+.opt svg{width:16px;height:16px;color:var(--c)}
+.opt.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.opt.on svg{color:#fff}
+.wrap{padding-bottom:calc(205px + env(safe-area-inset-bottom))}
 .footer{text-align:center;font-size:12px;color:var(--muted);margin:28px 0 0}
 
 /* sheets */
@@ -128,7 +147,7 @@ li.flash{animation:flash 1.2s}
 .who{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .who .btn{min-width:90px}
 
-.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:var(--ink);color:#fff;border-radius:999px;padding:9px 16px;font-size:14px;z-index:80;
   display:flex;gap:10px;align-items:center;opacity:0;pointer-events:none;transition:opacity .2s;max-width:92vw}
 .toast.show{opacity:1;pointer-events:auto}
@@ -150,6 +169,7 @@ li.flash{animation:flash 1.2s}
 <div class="wrap">
   <div id="banner"></div>
   <div class="summary" id="summary"></div>
+  <div class="filterBar" id="filterBar"></div>
   <div class="hint" id="hint">Drag the <b>☰</b> handle to move a job up or down. Tap a job to edit it.</div>
   <ol class="list" id="list"></ol>
   <div id="emptyMsg"></div>
@@ -170,6 +190,7 @@ li.flash{animation:flash 1.2s}
     <button type="button" class="topToggle" id="topToggle" aria-pressed="false" title="Add it at the top of the list">⬆<br>TOP</button>
     <button class="addBtn" type="submit">Add</button>
   </form>
+  <div class="catRow" id="catRow" role="radiogroup" aria-label="Category for the new job"></div>
 </div>
 
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
@@ -213,6 +234,19 @@ function dueText(due) {
   return {label: 'Due ' + label, late: diff < 0};
 }
 
+/* ---------- categories ---------- */
+const SV = (inner, fill) => '<svg viewBox="0 0 24 24" fill="' + (fill || 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+const CATS = [
+  {name: 'Construction', short: 'Build', color: '#B5651D', icon: SV('<path d="m15 12-8.4 8.4a2.1 2.1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.9-1.9A2 2 0 0 1 19 8.2V7l-2.3-2.3A6 6 0 0 0 12.5 3L9 3l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h1.2a2 2 0 0 1 1.4.6l1.9 1.9"/>')},
+  {name: 'Cleaning Up', short: 'Clean Up', color: '#1F8A9E', icon: SV('<path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/>')},
+  {name: 'Errand', short: 'Errand', color: '#2C4F94', icon: SV('<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>')},
+  {name: 'Medical', short: 'Medical', color: '#C8202F', icon: SV('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>')},
+  {name: 'Pets', short: 'Pets', color: '#8A5CC2', icon: SV('<path d="M12 5c.7 0 1.4.1 2 .3 1.8-2 5-2.8 6.4-2.3 1.4.6-.4 7-.4 7 .6 1.1 1 2.2 1 3.4C21 17.9 17 21 12 21s-9-3-9-7.6c0-1.2.5-2.4 1-3.4 0 0-1.9-6.4-.5-7 1.4-.6 4.7.2 6.5 2.2A9 9 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.3 16.3h1.5L12 17z"/>')},
+  {name: 'Other', short: 'Other', color: '#7D6B5E', icon: SV('<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/>')}
+];
+function catOf(name) { const n = String(name || '').trim().toLowerCase(); return CATS.find(c => c.name.toLowerCase() === n || c.short.toLowerCase() === n) || CATS[CATS.length - 1]; }
+function catIcon(c) { return '<span class="cat" style="--c:' + c.color + '" title="' + esc(c.name) + '">' + c.icon + '</span>'; }
+
 /* ---------- state ---------- */
 let tasks = store.get('tasks', []);      // [{id, order, task, notes, due, addedBy, added, done, doneBy, doneOn, updated}]
 let queue = store.get('queue', []);      // ops not yet saved to the Sheet
@@ -221,6 +255,8 @@ let me = store.get('me', '');
 let pin = store.get('pin', '');
 let showDone = store.get('showDone', false);
 let addTop = false;
+let addCat = 'Other';
+let filt = Object.assign({cat: '', by: '', when: ''}, store.get('filter', {}));
 let syncState = 'idle', lastError = '';
 let dragging = null;
 
@@ -228,6 +264,25 @@ function save() { store.set('tasks', tasks); store.set('queue', queue); }
 function active() { return tasks.filter(t => !t.done).sort((a, b) => a.order - b.order); }
 function finished() { return tasks.filter(t => t.done).sort((a, b) => String(b.doneOn).localeCompare(String(a.doneOn))); }
 function byId(id) { return tasks.find(t => t.id === id); }
+const WHEN = [['', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['old', 'Over 30 days ago']];
+function filtering() { return !!(filt.cat || filt.by || filt.when); }
+function passes(t) {
+  if (filt.cat && catOf(t.category).name !== filt.cat) return false;
+  if (filt.by && String(t.addedBy || '').toLowerCase() !== filt.by.toLowerCase()) return false;
+  if (filt.when) {
+    const at = new Date(t.added).getTime(); if (isNaN(at)) return false;
+    const days = (Date.now() - at) / 86400000;
+    if (filt.when === 'today') { const d0 = new Date(); d0.setHours(0, 0, 0, 0); if (at < d0.getTime()) return false; }
+    else if (filt.when === 'old') { if (days <= 30) return false; }
+    else if (days > Number(filt.when)) return false;
+  }
+  return true;
+}
+function addedByNames() {
+  const seen = {}, out = [];
+  people.concat(tasks.map(t => t.addedBy)).forEach(n => { n = String(n || '').trim(); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; out.push(n); } });
+  return out;
+}
 
 /* ---------- operations (applied locally right away, then sent) ---------- */
 function applyOp(list, op) {
@@ -311,7 +366,8 @@ function renderBanner() {
 const GRIP = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-function taskHtml(t, i) {
+function taskHtml(t, i, rank) {
+  if (rank == null) rank = i;
   const due = !t.done && dueText(t.due);
   const meta = [];
   if (t.done) meta.push('Done' + (t.doneBy ? ' by ' + esc(t.doneBy) : '') + ' ' + ago(t.doneOn));
@@ -320,20 +376,24 @@ function taskHtml(t, i) {
     meta.push((t.addedBy ? esc(t.addedBy) + ' · ' : '') + ago(t.added));
   }
   return '<li class="task' + (t.done ? ' done' : '') + '" data-id="' + esc(t.id) + '">' +
-    (t.done ? '' : '<button class="grip" aria-label="Drag to reorder"><span class="rank">' + (i + 1) + '</span>' + GRIP + '</button>') +
+    (t.done ? '' : '<button class="grip" aria-label="Drag to reorder"><span class="rank">' + (rank + 1) + '</span>' + GRIP + '</button>') +
     '<button class="check" aria-label="' + (t.done ? 'Mark not done' : 'Mark done') + '"><span class="box">' + CHECK + '</span></button>' +
     '<button class="body"><div class="title">' + esc(t.task) + '</div>' +
     (t.notes ? '<div class="notes">' + esc(t.notes) + '</div>' : '') +
     '<div class="meta">' + meta.map(m => '<span>' + m + '</span>').join('') + '</div></button>' +
-    (!t.done && i === 0 && active().length > 1 ? '<span class="tag-top">TOP</span>' : '') +
+    catIcon(catOf(t.category)) +
+    (!t.done && rank === 0 && active().length > 1 ? '<span class="tag-top">TOP</span>' : '') +
     '</li>';
 }
 function render() {
   if (dragging) return;
-  const act = active(), fin = finished();
-  $('#list').innerHTML = act.map(taskHtml).join('');
-  $('#emptyMsg').innerHTML = act.length ? '' :
+  const allAct = active(), act = allAct.filter(passes), fin = finished().filter(passes);
+  const rankOf = {}; allAct.forEach((t, i) => rankOf[t.id] = i);
+  $('#list').innerHTML = act.map((t, i) => taskHtml(t, i, rankOf[t.id])).join('');
+  $('#emptyMsg').innerHTML = act.length ? '' : filtering() && allAct.length ?
+    '<div class="empty"><div><b>No to-do jobs match this filter.</b></div><button class="linkbtn" onclick="setFilter({cat:\'\',by:\'\',when:\'\'})">Clear filter</button></div>' :
     '<div class="empty"><img src="icons/turkey.png" alt=""><div><b>Nothing on the list.</b><br>Corey is free… for now.</div></div>';
+  renderFilterBar(allAct.length);
   const lateN = act.filter(t => { const d = dueText(t.due); return d && d.late; }).length;
   $('#summary').innerHTML = '<span class="pill"><b>' + act.length + '</b> to do</span>' +
     (lateN ? '<span class="pill" style="color:var(--red)"><b style="color:var(--red)">' + lateN + '</b> overdue</span>' : '') +
@@ -344,6 +404,43 @@ function render() {
   const dl = $('#doneList'); dl.hidden = !showDone;
   dl.innerHTML = showDone ? fin.map(taskHtml).join('') : '';
   $('#whoChip').textContent = me ? '👤 ' + me : 'Who are you?';
+  renderCatRow();
+}
+function renderCatRow() {
+  $('#catRow').innerHTML = CATS.map(c => '<button type="button" role="radio" aria-checked="' + (c.name === addCat) + '" class="catBtn' + (c.name === addCat ? ' on' : '') +
+    '" style="--c:' + c.color + '" data-cat="' + esc(c.name) + '" title="' + esc(c.name) + '">' + c.icon + '<span>' + esc(c.short) + '</span></button>').join('');
+}
+$('#catRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  addCat = b.dataset.cat; renderCatRow();
+});
+function renderFilterBar(total) {
+  const chips = [];
+  if (filt.cat) { const c = catOf(filt.cat); chips.push('<button class="fChip" data-clear="cat">' + esc(c.name) + ' ✕</button>'); }
+  if (filt.by) chips.push('<button class="fChip" data-clear="by">Added by ' + esc(filt.by) + ' ✕</button>');
+  if (filt.when) chips.push('<button class="fChip" data-clear="when">' + esc(WHEN.find(w => w[0] === filt.when)[1]) + ' ✕</button>');
+  const n = chips.length;
+  $('#filterBar').innerHTML = (total || n ? '<button class="fBtn' + (n ? ' on' : '') + '" id="fOpen">⚲ Filter' + (n ? ' (' + n + ')' : '') + '</button>' : '') + chips.join('');
+}
+$('#filterBar').addEventListener('click', e => {
+  if (e.target.closest('#fOpen')) return openFilter();
+  const c = e.target.closest('[data-clear]'); if (c) { const f = Object.assign({}, filt); f[c.dataset.clear] = ''; setFilter(f); }
+});
+function setFilter(f) { filt = f; store.set('filter', filt); render(); }
+function openFilter() {
+  const draw = () => {
+    const opt = (key, val, label, extra) => '<button class="opt' + (filt[key] === val ? ' on' : '') + '" data-k="' + key + '" data-v="' + esc(val) + '"' + (extra || '') + '>' + label + '</button>';
+    openSheet('<h2>Filter the list</h2>' +
+      '<label>Category</label><div class="optGrid">' + opt('cat', '', 'All') +
+        CATS.map(c => opt('cat', c.name, c.icon + esc(c.name), ' style="--c:' + c.color + '"')).join('') + '</div>' +
+      '<label>Added by</label><div class="optGrid">' + opt('by', '', 'Anyone') + addedByNames().map(n => opt('by', n, esc(n))).join('') + '</div>' +
+      '<label>Date added</label><div class="optGrid">' + WHEN.map(w => opt('when', w[0], esc(w[1]))).join('') + '</div>' +
+      '<div class="btnrow"><button class="btn grow" id="fClear">Clear all</button><button class="btn primary grow" id="fDone">Done</button></div>');
+    $('#sheet').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const f = Object.assign({}, filt); f[b.dataset.k] = b.dataset.v; setFilter(f); draw(); });
+    $('#fClear').onclick = () => { setFilter({cat: '', by: '', when: ''}); draw(); };
+    $('#fDone').onclick = closeSheet;
+  };
+  draw();
 }
 
 /* ---------- list clicks ---------- */
@@ -381,9 +478,11 @@ $('#addForm').addEventListener('submit', e => {
   const v = $('#addInput').value.trim(); if (!v) return;
   if (!me) return askWho(() => $('#addForm').requestSubmit());
   const id = uid();
-  doOp({type: 'add', top: addTop, task: {id, task: v, notes: '', due: '', addedBy: me, added: nowIso(), done: false, doneBy: '', doneOn: '', updated: nowIso()}});
+  doOp({type: 'add', top: addTop, task: {id, task: v, category: addCat, notes: '', due: '', addedBy: me, added: nowIso(), done: false, doneBy: '', doneOn: '', updated: nowIso()}});
   $('#addInput').value = '';
   if (addTop) $('#topToggle').click();
+  if (filtering() && !passes(byId(id))) toast('Added. It is hidden by your filter.');
+  addCat = 'Other'; renderCatRow();
   flashRow(id);
 });
 function flashRow(id) {
@@ -422,7 +521,8 @@ function moveDrag() {
   for (const it of items) { const b = it.getBoundingClientRect(); if (d.y < b.top + b.height / 2) { target = it; break; } }
   if (target) { if (d.ph.nextSibling !== target) $('#list').insertBefore(d.ph, target); }
   else if ($('#list').lastElementChild !== d.ph) $('#list').appendChild(d.ph);
-  // live rank numbers
+  // live rank numbers (only when the whole list is showing)
+  if (filtering()) return;
   let n = 0; [...$('#list').children].forEach(x => { if (x === d.li) return; const el = (x === d.ph ? d.li : x).querySelector('.rank'); n++; if (el) el.textContent = n; });
 }
 function autoScroll() {
@@ -440,7 +540,10 @@ function endDrag(e) {
   d.li.classList.remove('lifted'); d.li.style.top = d.li.style.left = d.li.style.width = '';
   document.body.classList.remove('dragging');
   dragging = null;
-  const ids = [...$('#list').children].map(x => x.dataset.id).filter(Boolean);
+  const shown = [...$('#list').children].map(x => x.dataset.id).filter(Boolean);
+  // with a filter on, the visible jobs swap among the spots they already held in the full list
+  const full = d.before.slice(), shownSet = new Set(shown);
+  let k = 0; const ids = full.map(id => shownSet.has(id) ? shown[k++] : id);
   if (ids.join() !== d.before.join()) doOp({type: 'reorder', ids});
   else render();
 }
@@ -466,6 +569,7 @@ function openEdit(t) {
   openSheet(
     '<h2>' + (t.done ? 'Finished job' : 'Edit job') + '</h2>' +
     '<label for="eTask">Job</label><input type="text" id="eTask" maxlength="200" value="' + esc(t.task) + '">' +
+    '<label>Category</label><div class="optGrid" id="eCats">' + CATS.map(c => '<button class="opt' + (catOf(t.category).name === c.name ? ' on' : '') + '" data-c="' + esc(c.name) + '" style="--c:' + c.color + '">' + c.icon + esc(c.name) + '</button>').join('') + '</div>' +
     '<label for="eNotes">Notes (sizes, where the parts are, which room…)</label><textarea id="eNotes">' + esc(t.notes) + '</textarea>' +
     '<label for="eDue">Due date (optional)</label><input type="date" id="eDue" value="' + esc(t.due || '') + '">' +
     (!t.done && act.length > 1 ? '<div class="btnrow">' +
@@ -475,10 +579,14 @@ function openEdit(t) {
     '<button class="btn" id="eCancel">Cancel</button><button class="btn primary" id="eSave">Save</button></div>' +
     '<div class="smallmeta">Added' + (t.addedBy ? ' by ' + esc(t.addedBy) : '') + ' ' + ago(t.added) +
     (t.done ? ' · Done' + (t.doneBy ? ' by ' + esc(t.doneBy) : '') + ' ' + ago(t.doneOn) : '') + '</div>');
+  let eCat = catOf(t.category).name;
+  $('#eCats').querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    eCat = b.dataset.c; $('#eCats').querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b));
+  });
   $('#eCancel').onclick = closeSheet;
   $('#eSave').onclick = () => {
-    const fields = {task: $('#eTask').value.trim() || t.task, notes: $('#eNotes').value.trim(), due: $('#eDue').value};
-    if (fields.task !== t.task || fields.notes !== (t.notes || '') || fields.due !== (t.due || '')) {
+    const fields = {task: $('#eTask').value.trim() || t.task, notes: $('#eNotes').value.trim(), due: $('#eDue').value, category: eCat};
+    if (fields.task !== t.task || fields.notes !== (t.notes || '') || fields.due !== (t.due || '') || eCat !== catOf(t.category).name) {
       fields.updated = nowIso(); doOp({type: 'update', id: t.id, fields});
     }
     closeSheet();
@@ -531,18 +639,20 @@ function toast(msg, actionLabel, action, turkey) {
 
 /* ---------- demo data ---------- */
 function seedDemo() {
-  if (store.get('seeded', false)) return;
+  if (store.get('seeded2', false)) return;
   const base = Date.now();
   const mk = (task, by, hrs, extra) => Object.assign({id: uid(), task, notes: '', due: '', addedBy: by, added: new Date(base - hrs * 3600000).toISOString(), done: false, doneBy: '', doneOn: '', updated: nowIso()}, extra || {});
   tasks = [
-    mk('Fix the drip in the upstairs bathroom faucet', 'Lori', 120, {order: 1, notes: 'Cartridge is in the garage on the left shelf'}),
-    mk('Hang the outdoor Christmas lights', 'Lori', 72, {order: 2, due: todayStr()}),
-    mk('Change the furnace filter', 'Corey', 50, {order: 3, notes: '16x25x1'}),
-    mk('Patch the hole behind the bedroom door', 'Lori', 30, {order: 4}),
-    mk('Take the recycling to the drop-off', 'Lori', 4, {order: 5}),
-    mk('Replace the garage light bulb', 'Lori', 200, {done: true, doneBy: 'Corey', doneOn: new Date(base - 26 * 3600000).toISOString(), order: 0})
+    mk('Fix the drip in the upstairs bathroom faucet', 'Lori', 120, {order: 1, category: 'Construction', notes: 'Cartridge is in the garage on the left shelf'}),
+    mk('Hang the outdoor Christmas lights', 'Lori', 72, {order: 2, category: 'Construction', due: todayStr()}),
+    mk('Schedule the cat\'s dental cleaning', 'Lori', 10, {order: 3, category: 'Pets'}),
+    mk('Change the furnace filter', 'Corey', 50, {order: 4, category: 'Other', notes: '16x25x1'}),
+    mk('Clean out the garage corner', 'Lori', 30, {order: 5, category: 'Cleaning Up'}),
+    mk('Take the recycling to the drop-off', 'Lori', 4, {order: 6, category: 'Errand'}),
+    mk('Pick up the prescription refill', 'Corey', 900, {order: 7, category: 'Medical'}),
+    mk('Replace the garage light bulb', 'Lori', 200, {category: 'Construction', done: true, doneBy: 'Corey', doneOn: new Date(base - 26 * 3600000).toISOString(), order: 0})
   ];
-  store.set('seeded', true); save();
+  store.set('seeded2', true); save();
 }
 
 /* ---------- start ---------- */

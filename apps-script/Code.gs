@@ -26,10 +26,13 @@ const CONFIG = {
   SETTINGS: 'Settings'
 };
 
+// Categories the app knows. Anything else (or blank) shows as Other.
+const CATS = ['Construction', 'Cleaning Up', 'Errand', 'Medical', 'Pets', 'Other'];
+
 // Column headers on the Tasks tab. The script finds columns by these names,
 // so you can add your own columns at the end and they will be left alone.
-const COLS = ['ID', 'Order', 'Task', 'Notes', 'Due', 'Added By', 'Added', 'Done', 'Done By', 'Done On', 'Updated'];
-const KEY = {ID: 'id', Order: 'order', Task: 'task', Notes: 'notes', Due: 'due', 'Added By': 'addedBy',
+const COLS = ['ID', 'Order', 'Task', 'Category', 'Notes', 'Due', 'Added By', 'Added', 'Done', 'Done By', 'Done On', 'Updated'];
+const KEY = {ID: 'id', Order: 'order', Task: 'task', Category: 'category', Notes: 'notes', Due: 'due', 'Added By': 'addedBy',
              Added: 'added', Done: 'done', 'Done By': 'doneBy', 'Done On': 'doneOn', Updated: 'updated'};
 
 /* ------------------------------------------------------------------ setup */
@@ -71,10 +74,20 @@ function ensureColumns_(sh) {
   sh.getRange(1, start, 1, missing.length).setValues([missing]);
   const map = headerMap_(sh);
   const rows = sh.getMaxRows() - 1;
-  ['ID', 'Task', 'Notes', 'Due', 'Added By', 'Added', 'Done By', 'Done On', 'Updated'].forEach(c => {
+  ['ID', 'Task', 'Category', 'Notes', 'Due', 'Added By', 'Added', 'Done By', 'Done On', 'Updated'].forEach(c => {
     if (missing.indexOf(c) >= 0) sh.getRange(2, map[c] + 1, rows, 1).setNumberFormat('@');
   });
   if (missing.indexOf('Done') >= 0) sh.getRange(2, map.Done + 1, rows, 1).insertCheckboxes();
+  if (missing.indexOf('Category') >= 0) {
+    // dropdown in the Sheet, older jobs become Other
+    sh.getRange(2, map.Category + 1, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(CATS, true).setAllowInvalid(true).build());
+    const n = sh.getLastRow() - 1;
+    if (n > 0) {
+      const tasks = sh.getRange(2, map.Task + 1, n, 1).getValues();
+      sh.getRange(2, map.Category + 1, n, 1).setValues(tasks.map(r => [String(r[0]).trim() ? 'Other' : '']));
+    }
+  }
 }
 
 function headerMap_(sh) {
@@ -155,7 +168,7 @@ function rowToTask_(row, map) {
   });
   t.done = t.done === true || String(t.done).toUpperCase() === 'TRUE';
   t.order = Number(t.order) || 0;
-  ['id', 'task', 'notes', 'due', 'addedBy', 'added', 'doneBy', 'doneOn', 'updated'].forEach(k => t[k] = t[k] == null ? '' : String(t[k]));
+  ['id', 'task', 'category', 'notes', 'due', 'addedBy', 'added', 'doneBy', 'doneOn', 'updated'].forEach(k => t[k] = t[k] == null ? '' : String(t[k]));
   return t;
 }
 
@@ -192,7 +205,7 @@ function applyOps_(sh, ops) {
       const order = op.top ? Math.min.apply(null, [0].concat(act)) - 1 : Math.max.apply(null, [0].concat(act)) + 1;
       const r = new Array(d.width).fill('');
       const t = op.task;
-      r[map.ID] = t.id; r[map.Order] = order; r[map.Task] = clean_(t.task, 200); r[map.Notes] = clean_(t.notes, 2000);
+      r[map.ID] = t.id; r[map.Order] = order; r[map.Task] = clean_(t.task, 200); r[map.Category] = cat_(t.category); r[map.Notes] = clean_(t.notes, 2000);
       r[map.Due] = clean_(t.due, 10); r[map['Added By']] = clean_(t.addedBy || op.by, 40); r[map.Added] = t.added || now;
       r[map.Done] = false; r[map['Done By']] = ''; r[map['Done On']] = ''; r[map.Updated] = now;
       rows.push(r);
@@ -200,6 +213,7 @@ function applyOps_(sh, ops) {
       const r = rows[at[op.id]], f = op.fields || {};
       if ('task' in f) r[map.Task] = clean_(f.task, 200) || r[map.Task];
       if ('notes' in f) r[map.Notes] = clean_(f.notes, 2000);
+      if ('category' in f) r[map.Category] = cat_(f.category);
       if ('due' in f) r[map.Due] = clean_(f.due, 10);
       if ('done' in f) r[map.Done] = !!f.done;
       if ('doneBy' in f) r[map['Done By']] = clean_(f.doneBy, 40);
@@ -237,6 +251,10 @@ function applyOps_(sh, ops) {
   if (rows.length) sh.getRange(2, map.Done + 1, rows.length, 1).insertCheckboxes();
 }
 
+function cat_(v) {
+  const s = String(v || '').trim().toLowerCase();
+  return CATS.find(c => c.toLowerCase() === s) || 'Other';
+}
 function isTrue_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
 // plain text only - a leading = would otherwise turn into a formula
 function clean_(v, max) { return String(v == null ? '' : v).trim().replace(/^=/, "'=").slice(0, max); }
