@@ -28,11 +28,15 @@ const CONFIG = {
 
 // Categories the app knows. Anything else (or blank) shows as Other.
 const CATS = ['Construction', 'Cleaning Up', 'Errand', 'Medical', 'Pets', 'Other'];
+// Sections of the list: regular to-do jobs, and long-term plans with no committed date.
+const SECTIONS = ['To Do', 'Long Term'];
 
 // Column headers on the Tasks tab. The script finds columns by these names,
 // so you can add your own columns at the end and they will be left alone.
-const COLS = ['ID', 'Order', 'Task', 'Category', 'Notes', 'Due', 'Added By', 'Added', 'Done', 'Done By', 'Done On', 'Updated'];
-const KEY = {ID: 'id', Order: 'order', Task: 'task', Category: 'category', Notes: 'notes', Due: 'due', 'Added By': 'addedBy',
+const SCRIPT_VERSION = 3;   // the app warns when the live script is older than it expects
+
+const COLS = ['ID', 'Order', 'Task', 'Category', 'Section', 'Notes', 'Due', 'Added By', 'Added', 'Done', 'Done By', 'Done On', 'Updated'];
+const KEY = {ID: 'id', Order: 'order', Task: 'task', Category: 'category', Section: 'section', Notes: 'notes', Due: 'due', 'Added By': 'addedBy',
              Added: 'added', Done: 'done', 'Done By': 'doneBy', 'Done On': 'doneOn', Updated: 'updated'};
 
 /* ------------------------------------------------------------------ setup */
@@ -74,7 +78,7 @@ function ensureColumns_(sh) {
   sh.getRange(1, start, 1, missing.length).setValues([missing]);
   const map = headerMap_(sh);
   const rows = sh.getMaxRows() - 1;
-  ['ID', 'Task', 'Category', 'Notes', 'Due', 'Added By', 'Added', 'Done By', 'Done On', 'Updated'].forEach(c => {
+  ['ID', 'Task', 'Category', 'Section', 'Notes', 'Due', 'Added By', 'Added', 'Done By', 'Done On', 'Updated'].forEach(c => {
     if (missing.indexOf(c) >= 0) sh.getRange(2, map[c] + 1, rows, 1).setNumberFormat('@');
   });
   if (missing.indexOf('Done') >= 0) sh.getRange(2, map.Done + 1, rows, 1).insertCheckboxes();
@@ -86,6 +90,15 @@ function ensureColumns_(sh) {
     if (n > 0) {
       const tasks = sh.getRange(2, map.Task + 1, n, 1).getValues();
       sh.getRange(2, map.Category + 1, n, 1).setValues(tasks.map(r => [String(r[0]).trim() ? 'Other' : '']));
+    }
+  }
+  if (missing.indexOf('Section') >= 0) {
+    sh.getRange(2, map.Section + 1, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(SECTIONS, true).setAllowInvalid(true).build());
+    const n = sh.getLastRow() - 1;
+    if (n > 0) {
+      const tasks = sh.getRange(2, map.Task + 1, n, 1).getValues();
+      sh.getRange(2, map.Section + 1, n, 1).setValues(tasks.map(r => [String(r[0]).trim() ? 'To Do' : '']));
     }
   }
 }
@@ -129,7 +142,7 @@ function handle_(req) {
     ensureColumns_(sh);
     const ops = Array.isArray(req.ops) ? req.ops : [];
     if (ops.length || needsIds_(sh)) applyOps_(sh, ops);
-    return {ok: true, tasks: readTasks_(sh), people: settings.people, at: new Date().toISOString()};
+    return {ok: true, version: SCRIPT_VERSION, tasks: readTasks_(sh), people: settings.people, at: new Date().toISOString()};
   } finally {
     lock.releaseLock();
   }
@@ -168,7 +181,8 @@ function rowToTask_(row, map) {
   });
   t.done = t.done === true || String(t.done).toUpperCase() === 'TRUE';
   t.order = Number(t.order) || 0;
-  ['id', 'task', 'category', 'notes', 'due', 'addedBy', 'added', 'doneBy', 'doneOn', 'updated'].forEach(k => t[k] = t[k] == null ? '' : String(t[k]));
+  t.section = isLongVal_(t.section) ? 'Long Term' : 'To Do';
+  ['id', 'task', 'category', 'section', 'notes', 'due', 'addedBy', 'added', 'doneBy', 'doneOn', 'updated'].forEach(k => t[k] = t[k] == null ? '' : String(t[k]));
   return t;
 }
 
@@ -188,7 +202,10 @@ function applyOps_(sh, ops) {
   const map = d.map;
   let rows = d.values.map(r => r.slice());
   const idx = () => { const o = {}; rows.forEach((r, i) => { const id = String(r[map.ID]); if (id) o[id] = i; }); return o; };
-  const activeRows = () => rows.filter(r => String(r[map.Task]) !== '' && !isTrue_(r[map.Done]));
+  const isLong = r => isLongVal_(r[map.Section]);
+  const activeRows = sec => rows.filter(r => String(r[map.Task]) !== '' && !isTrue_(r[map.Done]) &&
+    (sec == null || (sec === 'long') === isLong(r)));
+  const byOrder = (a, b) => (Number(a[map.Order]) || 0) - (Number(b[map.Order]) || 0);
   const now = new Date().toISOString();
   let deleted = {};
 
@@ -201,11 +218,11 @@ function applyOps_(sh, ops) {
   ops.forEach(op => {
     const at = idx();
     if (op.type === 'add' && op.task && !(op.task.id in at)) {
-      const act = activeRows().map(r => Number(r[map.Order]) || 0);
+      const act = activeRows('todo').map(r => Number(r[map.Order]) || 0);
       const order = op.top ? Math.min.apply(null, [0].concat(act)) - 1 : Math.max.apply(null, [0].concat(act)) + 1;
       const r = new Array(d.width).fill('');
       const t = op.task;
-      r[map.ID] = t.id; r[map.Order] = order; r[map.Task] = clean_(t.task, 200); r[map.Category] = cat_(t.category); r[map.Notes] = clean_(t.notes, 2000);
+      r[map.ID] = t.id; r[map.Order] = order; r[map.Task] = clean_(t.task, 200); r[map.Category] = cat_(t.category); r[map.Section] = 'To Do'; r[map.Notes] = clean_(t.notes, 2000);
       r[map.Due] = clean_(t.due, 10); r[map['Added By']] = clean_(t.addedBy || op.by, 40); r[map.Added] = t.added || now;
       r[map.Done] = false; r[map['Done By']] = ''; r[map['Done On']] = ''; r[map.Updated] = now;
       rows.push(r);
@@ -214,6 +231,7 @@ function applyOps_(sh, ops) {
       if ('task' in f) r[map.Task] = clean_(f.task, 200) || r[map.Task];
       if ('notes' in f) r[map.Notes] = clean_(f.notes, 2000);
       if ('category' in f) r[map.Category] = cat_(f.category);
+      if ('section' in f) r[map.Section] = isLongVal_(f.section) ? 'Long Term' : 'To Do';
       if ('due' in f) r[map.Due] = clean_(f.due, 10);
       if ('done' in f) r[map.Done] = !!f.done;
       if ('doneBy' in f) r[map['Done By']] = clean_(f.doneBy, 40);
@@ -224,26 +242,38 @@ function applyOps_(sh, ops) {
       op.ids.forEach(id => { deleted[id] = true; });
       rows = rows.filter(r => !deleted[String(r[map.ID])]);
     } else if (op.type === 'reorder' && Array.isArray(op.ids)) {
-      const pos = {};
-      op.ids.forEach((id, i) => { pos[id] = i + 1; });
-      const extra = activeRows().filter(r => !(String(r[map.ID]) in pos))
-        .sort((a, b) => (Number(a[map.Order]) || 0) - (Number(b[map.Order]) || 0));
-      extra.forEach((r, i) => { pos[String(r[map.ID])] = op.ids.length + 1 + i; });
-      rows.forEach(r => { const id = String(r[map.ID]); if (id in pos && !isTrue_(r[map.Done])) r[map.Order] = pos[id]; });
+      // op.ids = to-do order, op.long = long-term order (moving a job between them changes its section)
+      const pos = {}, sec = {};
+      op.ids.forEach((id, i) => { pos[id] = i + 1; sec[id] = 'To Do'; });
+      const longIds = Array.isArray(op.long) ? op.long : null;
+      if (longIds) longIds.forEach((id, i) => { pos[id] = i + 1; sec[id] = 'Long Term'; });
+      activeRows('todo').filter(r => !(String(r[map.ID]) in pos)).sort(byOrder)
+        .forEach((r, i) => { pos[String(r[map.ID])] = op.ids.length + 1 + i; });
+      if (longIds) activeRows('long').filter(r => !(String(r[map.ID]) in pos)).sort(byOrder)
+        .forEach((r, i) => { pos[String(r[map.ID])] = longIds.length + 1 + i; });
+      rows.forEach(r => {
+        const id = String(r[map.ID]);
+        if (!(id in pos) || isTrue_(r[map.Done])) return;
+        r[map.Order] = pos[id];
+        if (id in sec) r[map.Section] = sec[id];
+      });
     }
   });
 
   // keep the Sheet tidy: to-do jobs in priority order first, then finished ones (newest first)
   rows = rows.filter(r => String(r[map.Task]).trim() !== '');
+  rows.forEach(r => { if (!isLong(r)) r[map.Section] = 'To Do'; });
   rows.sort((a, b) => {
     const da = isTrue_(a[map.Done]), db = isTrue_(b[map.Done]);
     if (da !== db) return da ? 1 : -1;
-    if (!da) return (Number(a[map.Order]) || 0) - (Number(b[map.Order]) || 0);
+    if (!da && isLong(a) !== isLong(b)) return isLong(a) ? 1 : -1;
+    if (!da) return byOrder(a, b);
     return String(b[map['Done On']]).localeCompare(String(a[map['Done On']]));
   });
   // renumber the to-do jobs 1, 2, 3... so the Order column reads nicely (finished jobs have none)
-  let n = 0;
-  rows.forEach(r => { r[map.Order] = isTrue_(r[map.Done]) ? '' : ++n; });
+  // to-do jobs 1, 2, 3..., long-term plans 1, 2, 3... (finished jobs have none)
+  let n = 0, m = 0;
+  rows.forEach(r => { r[map.Order] = isTrue_(r[map.Done]) ? '' : isLong(r) ? ++m : ++n; });
 
   const oldCount = d.values.length;
   if (rows.length) sh.getRange(2, 1, rows.length, d.width).setValues(rows);
@@ -255,6 +285,7 @@ function cat_(v) {
   const s = String(v || '').trim().toLowerCase();
   return CATS.find(c => c.toLowerCase() === s) || 'Other';
 }
+function isLongVal_(v) { return /^long/i.test(String(v || '').trim()); }
 function isTrue_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
 // plain text only - a leading = would otherwise turn into a formula
 function clean_(v, max) { return String(v == null ? '' : v).trim().replace(/^=/, "'=").slice(0, max); }

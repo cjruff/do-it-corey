@@ -124,6 +124,13 @@ li.done .cat{opacity:.55}
 .opt.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .opt.on svg{color:#fff}
 .wrap{padding-bottom:calc(205px + env(safe-area-inset-bottom))}
+.longHead{display:flex;align-items:center;gap:8px;margin:26px 0 4px;padding-top:14px;border-top:2px dashed var(--line);
+  font-weight:700;color:var(--navy);font-size:16px}
+.longHead svg{width:20px;height:20px}
+.longHead .cnt{font-weight:600;color:var(--muted);font-size:13.5px}
+li.task.long{background:#F3F6FC;border-color:#D9E2F1}
+li.task.long .grip{border-right-color:#D9E2F1}
+body.dragging #longList{min-height:64px;border:2px dashed #C9D5EA;border-radius:14px;padding:4px 4px 0}
 .footer{text-align:center;font-size:12px;color:var(--muted);margin:28px 0 0}
 
 /* sheets */
@@ -173,6 +180,10 @@ li.done .cat{opacity:.55}
   <div class="hint" id="hint">Drag the <b>☰</b> handle to move a job up or down. Tap a job to edit it.</div>
   <ol class="list" id="list"></ol>
   <div id="emptyMsg"></div>
+
+  <div class="longHead" id="longHead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2z"/></svg>Long-term plans <span class="cnt" id="longCnt"></span></div>
+  <div class="hint" id="longHint"></div>
+  <ol class="list longList" id="longList"></ol>
 
   <div class="doneHead" id="doneHead">
     <button class="toggle" id="doneToggle">▸ Done (0)</button>
@@ -261,7 +272,12 @@ let syncState = 'idle', lastError = '';
 let dragging = null;
 
 function save() { store.set('tasks', tasks); store.set('queue', queue); }
-function active() { return tasks.filter(t => !t.done).sort((a, b) => a.order - b.order); }
+function isLong(t) { return /^long/i.test(String(t.section || '')); }
+function active() { return tasks.filter(t => !t.done && !isLong(t)).sort((a, b) => a.order - b.order); }
+function longTerm() { return tasks.filter(t => !t.done && isLong(t)).sort((a, b) => a.order - b.order); }
+function sectionOf(t) { return isLong(t) ? longTerm() : active(); }
+let serverVersion = null;   // the live Sheet script reports this; older scripts don't
+const NEED_VERSION = 3;
 function finished() { return tasks.filter(t => t.done).sort((a, b) => String(b.doneOn).localeCompare(String(a.doneOn))); }
 function byId(id) { return tasks.find(t => t.id === id); }
 const WHEN = [['', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['old', 'Over 30 days ago']];
@@ -288,18 +304,22 @@ function addedByNames() {
 function applyOp(list, op) {
   if (op.type === 'add') {
     if (list.some(t => t.id === op.task.id)) return list;
-    const act = list.filter(t => !t.done);
+    const act = list.filter(t => !t.done && !isLong(t));
     const order = op.top ? Math.min(0, ...act.map(t => t.order)) - 1 : Math.max(0, ...act.map(t => t.order)) + 1;
-    return list.concat([Object.assign({}, op.task, {order})]);
+    return list.concat([Object.assign({}, op.task, {order, section: 'To Do'})]);
   }
   if (op.type === 'update') return list.map(t => t.id === op.id ? Object.assign({}, t, op.fields) : t);
   if (op.type === 'delete') return list.filter(t => !op.ids.includes(t.id));
   if (op.type === 'reorder') {
-    const pos = {}; op.ids.forEach((id, i) => pos[id] = i + 1);
-    // anything not in the list (e.g. added on another phone meanwhile) goes after, keeping its relative order
-    const extra = list.filter(t => !t.done && !(t.id in pos)).sort((a, b) => a.order - b.order);
-    extra.forEach((t, i) => pos[t.id] = op.ids.length + 1 + i);
-    return list.map(t => (t.id in pos) ? Object.assign({}, t, {order: pos[t.id]}) : t);
+    // ids = to-do order, long = long-term order; a job listed in the other one moves sections
+    const pos = {}, sec = {};
+    op.ids.forEach((id, i) => { pos[id] = i + 1; sec[id] = 'To Do'; });
+    if (op.long) op.long.forEach((id, i) => { pos[id] = i + 1; sec[id] = 'Long Term'; });
+    // anything not listed (e.g. added on another phone meanwhile) goes after, keeping its relative order
+    const byO = (a, b) => a.order - b.order;
+    list.filter(t => !t.done && !isLong(t) && !(t.id in pos)).sort(byO).forEach((t, i) => pos[t.id] = op.ids.length + 1 + i);
+    if (op.long) list.filter(t => !t.done && isLong(t) && !(t.id in pos)).sort(byO).forEach((t, i) => pos[t.id] = op.long.length + 1 + i);
+    return list.map(t => (t.id in pos) && !t.done ? Object.assign({}, t, {order: pos[t.id]}, t.id in sec ? {section: sec[t.id]} : {}) : t);
   }
   return list;
 }
@@ -319,6 +339,7 @@ async function call(payload) {
   return res.json();
 }
 function takeServer(data) {
+  serverVersion = Number(data.version) || 1;
   // keep whatever hasn't been confirmed yet on top of the Sheet's copy
   let list = (data.tasks || []).map(t => Object.assign({}, t, {done: !!t.done}));
   queue.forEach(op => list = applyOp(list, op));
@@ -359,6 +380,8 @@ function renderBanner() {
   const b = $('#banner');
   if (DEMO) b.innerHTML = '<div class="banner">Demo mode: this list lives only on this device until the Sheet link is added to <b>config.js</b>.</div>';
   else if (syncState === 'off' && lastError) b.innerHTML = '<div class="banner warn">' + esc(lastError) + '</div>';
+  else if (serverVersion && serverVersion < NEED_VERSION) b.innerHTML = '<div class="banner warn"><b>The Sheet script is out of date</b> (version ' + serverVersion + ', needs ' + NEED_VERSION +
+    '). Categories and long-term plans won\'t save. In Apps Script: Deploy → Manage deployments → pencil → Version: New version → Deploy.</div>';
   else b.innerHTML = '';
 }
 
@@ -375,14 +398,15 @@ function taskHtml(t, i, rank) {
     if (due) meta.push('<span class="due' + (due.late ? ' late' : '') + '">' + esc(due.label) + '</span>');
     meta.push((t.addedBy ? esc(t.addedBy) + ' · ' : '') + ago(t.added));
   }
-  return '<li class="task' + (t.done ? ' done' : '') + '" data-id="' + esc(t.id) + '">' +
-    (t.done ? '' : '<button class="grip" aria-label="Drag to reorder"><span class="rank">' + (rank + 1) + '</span>' + GRIP + '</button>') +
+  const lng = !t.done && isLong(t);
+  return '<li class="task' + (t.done ? ' done' : '') + (lng ? ' long' : '') + '" data-id="' + esc(t.id) + '">' +
+    (t.done ? '' : '<button class="grip" aria-label="Drag to reorder"><span class="rank">' + (lng ? '' : rank + 1) + '</span>' + GRIP + '</button>') +
     '<button class="check" aria-label="' + (t.done ? 'Mark not done' : 'Mark done') + '"><span class="box">' + CHECK + '</span></button>' +
     '<button class="body"><div class="title">' + esc(t.task) + '</div>' +
     (t.notes ? '<div class="notes">' + esc(t.notes) + '</div>' : '') +
     '<div class="meta">' + meta.map(m => '<span>' + m + '</span>').join('') + '</div></button>' +
     catIcon(catOf(t.category)) +
-    (!t.done && rank === 0 && active().length > 1 ? '<span class="tag-top">TOP</span>' : '') +
+    (!t.done && !lng && rank === 0 && active().length > 1 ? '<span class="tag-top">TOP</span>' : '') +
     '</li>';
 }
 function render() {
@@ -393,10 +417,17 @@ function render() {
   $('#emptyMsg').innerHTML = act.length ? '' : filtering() && allAct.length ?
     '<div class="empty"><div><b>No to-do jobs match this filter.</b></div><button class="linkbtn" onclick="setFilter({cat:\'\',by:\'\',when:\'\'})">Clear filter</button></div>' :
     '<div class="empty"><img src="icons/turkey.png" alt=""><div><b>Nothing on the list.</b><br>Corey is free… for now.</div></div>';
-  renderFilterBar(allAct.length);
+  const allLong = longTerm(), lng = allLong.filter(passes);
+  $('#longList').innerHTML = lng.map((t, i) => taskHtml(t, i)).join('');
+  $('#longCnt').textContent = allLong.length ? '(' + (lng.length !== allLong.length ? lng.length + ' of ' : '') + allLong.length + ')' : '';
+  $('#longHint').innerHTML = !allLong.length ? 'Big goals with no committed date, like <i>Lose 40 lbs</i>. Drag a job down here by its ☰ handle, or tap a job and choose <b>Move to long-term</b>.' :
+    filtering() && !lng.length ? 'No long-term plans match this filter.' : '';
+  $('#longHint').style.display = $('#longHint').innerHTML ? '' : 'none';
+  renderFilterBar(allAct.length + allLong.length);
   const lateN = act.filter(t => { const d = dueText(t.due); return d && d.late; }).length;
   $('#summary').innerHTML = '<span class="pill"><b>' + act.length + '</b> to do</span>' +
     (lateN ? '<span class="pill" style="color:var(--red)"><b style="color:var(--red)">' + lateN + '</b> overdue</span>' : '') +
+    (allLong.length ? '<span class="pill"><b>' + allLong.length + '</b> long-term</span>' : '') +
     '<span class="pill"><b>' + fin.length + '</b> done</span>';
   $('#hint').style.display = act.length > 1 ? '' : 'none';
   $('#doneHead').style.display = fin.length ? '' : 'none';
@@ -462,7 +493,7 @@ function toggleDone(t) {
       doOp({type: 'update', id: t.id, fields: {done: false, doneBy: '', doneOn: '', updated: nowIso()}}), true);
   } else {
     // back on the list, at the bottom
-    const order = Math.max(0, ...active().map(x => x.order)) + 1;
+    const order = Math.max(0, ...sectionOf(t).map(x => x.order)) + 1;
     doOp({type: 'update', id: t.id, fields: {done: false, doneBy: '', doneOn: '', order, updated: nowIso()}});
   }
 }
@@ -493,8 +524,8 @@ function flashRow(id) {
 }
 
 /* ---------- drag to reorder (works with finger or mouse) ---------- */
-$('#list').addEventListener('pointerdown', e => {
-  const grip = e.target.closest('.grip'); if (!grip) return;
+document.addEventListener('pointerdown', e => {
+  const grip = e.target.closest('#list .grip, #longList .grip'); if (!grip) return;
   if (e.button != null && e.button !== 0) return;
   e.preventDefault();
   const li = grip.closest('li'); const r = li.getBoundingClientRect();
@@ -503,7 +534,7 @@ $('#list').addEventListener('pointerdown', e => {
   li.classList.add('lifted');
   Object.assign(li.style, {top: r.top + 'px', left: r.left + 'px', width: r.width + 'px'});
   document.body.classList.add('dragging');
-  dragging = {li, ph, grip, startY: e.clientY, top0: r.top, y: e.clientY, pid: e.pointerId, before: active().map(t => t.id)};
+  dragging = {li, ph, grip, startY: e.clientY, top0: r.top, y: e.clientY, pid: e.pointerId, before: {todo: active().map(t => t.id), long: longTerm().map(t => t.id)}};
   try { grip.setPointerCapture(e.pointerId); } catch (x) {}
   if (navigator.vibrate) navigator.vibrate(8);
   autoScroll();
@@ -516,11 +547,16 @@ document.addEventListener('pointermove', e => {
 function moveDrag() {
   const d = dragging; if (!d) return;
   d.li.style.top = (d.top0 + d.y - d.startY) + 'px';
-  const items = [...$('#list').children].filter(x => x !== d.li && x !== d.ph);
+  // below the Long-term heading = long-term plans, above it = to-do list
+  const lh = $('#longHead').getBoundingClientRect();
+  const ol = d.y > lh.top + lh.height / 2 ? $('#longList') : $('#list');
+  const items = [...ol.children].filter(x => x !== d.li && x !== d.ph);
   let target = null;
   for (const it of items) { const b = it.getBoundingClientRect(); if (d.y < b.top + b.height / 2) { target = it; break; } }
-  if (target) { if (d.ph.nextSibling !== target) $('#list').insertBefore(d.ph, target); }
-  else if ($('#list').lastElementChild !== d.ph) $('#list').appendChild(d.ph);
+  if (target) { if (d.ph.nextSibling !== target) ol.insertBefore(d.ph, target); }
+  else if (d.ph.parentNode !== ol || ol.lastElementChild !== d.ph) ol.appendChild(d.ph);
+  d.li.classList.toggle('long', ol.id === 'longList');
+  if (ol.id === 'longList') { const r = d.li.querySelector('.rank'); if (r) r.textContent = ''; }
   // live rank numbers (only when the whole list is showing)
   if (filtering()) return;
   let n = 0; [...$('#list').children].forEach(x => { if (x === d.li) return; const el = (x === d.ph ? d.li : x).querySelector('.rank'); n++; if (el) el.textContent = n; });
@@ -540,20 +576,29 @@ function endDrag(e) {
   d.li.classList.remove('lifted'); d.li.style.top = d.li.style.left = d.li.style.width = '';
   document.body.classList.remove('dragging');
   dragging = null;
-  const shown = [...$('#list').children].map(x => x.dataset.id).filter(Boolean);
-  // with a filter on, the visible jobs swap among the spots they already held in the full list
-  const full = d.before.slice(), shownSet = new Set(shown);
-  let k = 0; const ids = full.map(id => shownSet.has(id) ? shown[k++] : id);
-  if (ids.join() !== d.before.join()) doOp({type: 'reorder', ids});
-  else render();
+  const id = d.li.dataset.id, toLong = d.li.parentNode.id === 'longList';
+  const shown = [...d.li.parentNode.children].map(x => x.dataset.id).filter(Boolean);
+  const todo = d.before.todo.filter(x => x !== id), long = d.before.long.filter(x => x !== id);
+  // place it next to its visible neighbour, so jobs hidden by a filter keep their spots
+  const full = toLong ? long : todo, at = shown.indexOf(id), next = shown[at + 1], prev = shown[at - 1];
+  if (next != null && full.includes(next)) full.splice(full.indexOf(next), 0, id);
+  else if (prev != null && full.includes(prev)) full.splice(full.indexOf(prev) + 1, 0, id);
+  else full.push(id);
+  if (todo.join() !== d.before.todo.join() || long.join() !== d.before.long.join()) {
+    doOp({type: 'reorder', ids: todo, long});
+    if (toLong !== d.before.long.includes(id)) toast(toLong ? 'Moved to long-term plans.' : 'Moved to the to-do list.');
+  } else render();
 }
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
 function moveTo(t, where) {
-  const ids = active().map(x => x.id).filter(id => id !== t.id);
-  if (where === 'top') ids.unshift(t.id); else ids.push(t.id);
-  doOp({type: 'reorder', ids});
+  const todo = active().map(x => x.id).filter(id => id !== t.id), long = longTerm().map(x => x.id).filter(id => id !== t.id);
+  if (where === 'long') long.push(t.id);
+  else if (where === 'longTop') long.unshift(t.id);
+  else if (where === 'top') todo.unshift(t.id);
+  else todo.push(t.id);
+  doOp({type: 'reorder', ids: todo, long});
 }
 
 /* ---------- sheets (edit, who, pin) ---------- */
@@ -565,16 +610,19 @@ function openSheet(html, onClose) {
 function closeSheet() { $('#scrim').classList.remove('show'); $('#sheet').innerHTML = ''; if (openSheet.onClose) openSheet.onClose(); openSheet.onClose = null; }
 
 function openEdit(t) {
-  const act = active(), rank = act.findIndex(x => x.id === t.id);
+  const lng = !t.done && isLong(t), act = sectionOf(t), rank = act.findIndex(x => x.id === t.id);
   openSheet(
-    '<h2>' + (t.done ? 'Finished job' : 'Edit job') + '</h2>' +
+    '<h2>' + (t.done ? 'Finished job' : lng ? 'Long-term plan' : 'Edit job') + '</h2>' +
     '<label for="eTask">Job</label><input type="text" id="eTask" maxlength="200" value="' + esc(t.task) + '">' +
     '<label>Category</label><div class="optGrid" id="eCats">' + CATS.map(c => '<button class="opt' + (catOf(t.category).name === c.name ? ' on' : '') + '" data-c="' + esc(c.name) + '" style="--c:' + c.color + '">' + c.icon + esc(c.name) + '</button>').join('') + '</div>' +
     '<label for="eNotes">Notes (sizes, where the parts are, which room…)</label><textarea id="eNotes">' + esc(t.notes) + '</textarea>' +
     '<label for="eDue">Due date (optional)</label><input type="date" id="eDue" value="' + esc(t.due || '') + '">' +
-    (!t.done && act.length > 1 ? '<div class="btnrow">' +
+    (!t.done && !lng && act.length > 1 ? '<div class="btnrow">' +
       '<button class="btn grow" id="eTop"' + (rank === 0 ? ' disabled' : '') + '>⬆ Move to top</button>' +
       '<button class="btn grow" id="eBot"' + (rank === act.length - 1 ? ' disabled' : '') + '>⬇ Move to bottom</button></div>' : '') +
+    (!t.done ? '<div class="btnrow">' + (lng ?
+      '<button class="btn grow" id="eToDo">⬆ Move to the to-do list</button>' :
+      '<button class="btn grow" id="eLong">Move to long-term plans</button>') + '</div>' : '') +
     '<div class="btnrow"><button class="btn danger" id="eDel">Delete</button><span style="flex:1"></span>' +
     '<button class="btn" id="eCancel">Cancel</button><button class="btn primary" id="eSave">Save</button></div>' +
     '<div class="smallmeta">Added' + (t.addedBy ? ' by ' + esc(t.addedBy) : '') + ' ' + ago(t.added) +
@@ -592,6 +640,8 @@ function openEdit(t) {
     closeSheet();
   };
   $('#eDel').onclick = () => askYes('Delete "' + t.task + '"?', 'Delete', () => doOp({type: 'delete', ids: [t.id]}));
+  if ($('#eLong')) $('#eLong').onclick = () => { closeSheet(); moveTo(t, 'long'); flashRow(t.id); toast('Moved to long-term plans.'); };
+  if ($('#eToDo')) $('#eToDo').onclick = () => { closeSheet(); moveTo(t, 'bottom'); flashRow(t.id); toast('Moved to the bottom of the to-do list.'); };
   if ($('#eTop')) { $('#eTop').onclick = () => { closeSheet(); moveTo(t, 'top'); flashRow(t.id); }; $('#eBot').onclick = () => { closeSheet(); moveTo(t, 'bottom'); flashRow(t.id); }; }
 }
 
@@ -639,7 +689,7 @@ function toast(msg, actionLabel, action, turkey) {
 
 /* ---------- demo data ---------- */
 function seedDemo() {
-  if (store.get('seeded2', false)) return;
+  if (store.get('seeded3', false)) return;
   const base = Date.now();
   const mk = (task, by, hrs, extra) => Object.assign({id: uid(), task, notes: '', due: '', addedBy: by, added: new Date(base - hrs * 3600000).toISOString(), done: false, doneBy: '', doneOn: '', updated: nowIso()}, extra || {});
   tasks = [
@@ -650,9 +700,11 @@ function seedDemo() {
     mk('Clean out the garage corner', 'Lori', 30, {order: 5, category: 'Cleaning Up'}),
     mk('Take the recycling to the drop-off', 'Lori', 4, {order: 6, category: 'Errand'}),
     mk('Pick up the prescription refill', 'Corey', 900, {order: 7, category: 'Medical'}),
+    mk('Lose 40 lbs', 'Corey', 300, {order: 1, category: 'Medical', section: 'Long Term'}),
+    mk('Finish the basement', 'Lori', 2000, {order: 2, category: 'Construction', section: 'Long Term'}),
     mk('Replace the garage light bulb', 'Lori', 200, {category: 'Construction', done: true, doneBy: 'Corey', doneOn: new Date(base - 26 * 3600000).toISOString(), order: 0})
   ];
-  store.set('seeded2', true); save();
+  store.set('seeded3', true); save();
 }
 
 /* ---------- start ---------- */
